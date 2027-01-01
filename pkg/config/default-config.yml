@@ -10,6 +10,8 @@ port: 8000
 disablePostgres: false
 disableDependsOn: false
 enableLocalHTTPS: true
+# Automatic HTTPS publishes port 80 on the configured host for ACME challenges.
+# Set enableLocalHTTPS to false because local certificates take precedence.
 enableAutoHTTPS: false
 
 # Defaults for all OpenSlides services.

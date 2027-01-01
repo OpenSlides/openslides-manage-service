@@ -115,6 +115,9 @@ func Config(dir string, tplFile []byte, configFiles [][]byte) error {
 // to override an existing file.
 func CreateYmlFile(dir string, force bool, tplFile []byte, cfg *YmlConfig) error {
 	if tplFile == nil {
+		if cfg.Port == "80" && cfg.EnableAutoHTTPS != nil && *cfg.EnableAutoHTTPS {
+			return fmt.Errorf("port 80 is reserved for ACME challenges when enableAutoHTTPS is true")
+		}
 		tplFile = defaultDockerComposeYml
 	}
 
