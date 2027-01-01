@@ -38,6 +38,9 @@ services:
       - frontend
     ports:
       - {{ $.Host }}:{{ $.Port }}:8000
+    {{- if checkFlag $.EnableAutoHTTPS }}
+      - {{ $.Host }}:80:8001
+    {{- end }}
     {{- if checkFlag $.EnableLocalHTTPS }}
     secrets:
       - cert_crt

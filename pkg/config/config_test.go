@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/OpenSlides/openslides-manage-service/pkg/config"
+	"github.com/ghodss/yaml"
 )
 
 func TestCmd(t *testing.T) {
@@ -107,6 +109,69 @@ disablePostgres: false
 		}
 		testFileContains(t, testDir, "docker-compose.yml", "image: postgres:17")
 	})
+}
+
+func TestProxyPorts(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		configs [][]byte
+		want    []string
+	}{
+		{
+			name: "default",
+			want: []string{"127.0.0.1:8000:8000"},
+		},
+		{
+			name:    "port 80 without automatic HTTPS",
+			configs: [][]byte{[]byte("port: 80\nenableLocalHTTPS: false\n")},
+			want:    []string{"127.0.0.1:80:8000"},
+		},
+		{
+			name:    "automatic HTTPS",
+			configs: [][]byte{[]byte("enableAutoHTTPS: true\n")},
+			want:    []string{"127.0.0.1:8000:8000", "127.0.0.1:80:8001"},
+		},
+		{
+			name:    "automatic HTTPS with custom host and port",
+			configs: [][]byte{[]byte("host: 192.0.2.1\nport: 443\nenableLocalHTTPS: false\nenableAutoHTTPS: true\n")},
+			want:    []string{"192.0.2.1:443:8000", "192.0.2.1:80:8001"},
+		},
+		{
+			name:    "disabled by later config",
+			configs: [][]byte{[]byte("enableAutoHTTPS: true\n"), []byte("enableAutoHTTPS: false\n")},
+			want:    []string{"127.0.0.1:8000:8000"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := config.Config(dir, nil, tc.configs); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(path.Join(dir, "docker-compose.yml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var compose struct {
+				Services map[string]struct{ Ports []string }
+			}
+			if err := yaml.Unmarshal(data, &compose); err != nil {
+				t.Fatal(err)
+			}
+			if got := compose.Services["proxy"].Ports; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("proxy ports = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestProxyPortConflict(t *testing.T) {
+	configs := [][]byte{[]byte("enableAutoHTTPS: true\nport: 80\n")}
+	if err := config.Config(t.TempDir(), nil, configs); err == nil || !strings.Contains(err.Error(), "port 80") {
+		t.Fatalf("expected a conflict on port 80, got %v", err)
+	}
+	if err := config.Config(t.TempDir(), []byte("services: {}"), configs); err != nil {
+		t.Fatalf("custom templates control their own port mappings: %v", err)
+	}
 }
 
 func testFileContains(t testing.TB, dir, name, exp string) {
